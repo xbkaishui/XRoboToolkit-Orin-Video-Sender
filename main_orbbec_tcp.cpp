@@ -348,16 +348,16 @@ cv::Mat convert_ob_frame_to_cv(std::shared_ptr<const ob::Frame> frame) {
             cv::Mat cvtMat;
             cv::Mat rawMat = cv::Mat(videoFrame->getHeight(), videoFrame->getWidth(), CV_16UC1, videoFrame->getData());
             rawMat.convertTo(cvtMat, CV_8UC1, 1.0 / 16.0f);
-            cv::cvtColor(cvtMat, rstMat, cv::COLOR_GRAY2RGB);
+            cv::cvtColor(cvtMat, rstMat, cv::COLOR_GRAY2BGRA);
         }
         else if(videoFrame->getFormat() == OB_FORMAT_Y8) {
             cv::Mat rawMat = cv::Mat(videoFrame->getHeight(), videoFrame->getWidth(), CV_8UC1, videoFrame->getData());
-            cv::cvtColor(rawMat, rstMat, cv::COLOR_GRAY2RGB);
+            cv::cvtColor(rawMat, rstMat, cv::COLOR_GRAY2BGRA);
         }
         else if(videoFrame->getFormat() == OB_FORMAT_MJPG) {
             cv::Mat rawMat(1, videoFrame->getDataSize(), CV_8UC1, videoFrame->getData());
             rstMat = cv::imdecode(rawMat, 1);
-            cv::cvtColor(rstMat, rstMat, cv::COLOR_GRAY2RGB);
+            cv::cvtColor(rstMat, rstMat, cv::COLOR_GRAY2BGRA);
         }
         // print rstMat shape
         std::cout << "rstMat shape: " << rstMat.rows << " x " << rstMat.cols << std::endl;
