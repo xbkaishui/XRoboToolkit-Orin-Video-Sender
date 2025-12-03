@@ -1,45 +1,10 @@
-###############################################################################
-#
-# Standalone Makefile for OrinVideoSender
-# Self-contained build configuration
-# By liuchuan.yu@bytedance.com
-#
-###############################################################################
-
 # Compiler settings
 CXX = g++
 APP := OrinVideoSender
 
-###############################################################################
-# WebCam
-
-# # TCP w/o asio -- pass
-# SRCS := \
-# 	main_web_gst.cpp
-###############################################################################
-
-###############################################################################
 # ZED
-
-# TCP w/o asio -- pass
 SRCS := \
  	main_zed_tcp.cpp
-
-#SRCS := \
-	main_zed_tcp_zmq.cpp
-
-# # TCP with asio -- pass
-# SRCS := \
-# 	main_zed_asio.cpp
-
-# # UDP w/ asio -- pass
-# SRCS:= \
-# 	main_zed_asio_udp.cpp
-
-# # [NOT WORKING] Zero Copy - depends on jetson multimedia api
-# SRCS := \
-# 	main_zed_zero_copy.cpp
-###############################################################################
 
 OBJS := $(SRCS:.cpp=.o)
 
@@ -59,7 +24,7 @@ CXXFLAGS := -Wall -Wextra -O2 -g
 CXXFLAGS += $(shell pkg-config --cflags libavcodec libavformat libavutil libswscale libavdevice 2>/dev/null || echo "")
 
 # Library paths and libraries
-LDFLAGS := -L/usr/local/zed/lib \
+LDFLAGS := -L/usr/local/zed/lib -L/usr/local/ffmpeg/lib -L/lib/aarch64-linux-gnu/ \
 	-L/usr/local/cuda/lib64
 	# -L/usr/lib/aarch64-linux-gnu
 
