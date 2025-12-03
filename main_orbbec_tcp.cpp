@@ -952,6 +952,16 @@ void streamingThreadFunction() {
     ob::Pipeline pipe;
     // Get the device from pipeline.
     std::shared_ptr<ob::Device> device = pipe.getDevice();
+
+    //disable laser
+    auto pid = device->getDeviceInfo()->getPid();
+    OBPropertyID propertyId = OB_PROP_LASER_CONTROL_INT;
+    bool off = false;
+    device->setBoolProperty(propertyId, off);
+    // sleep 100ms
+    std::this_thread::sleep_for(std::chrono::milliseconds(100));
+    bool value = device->getBoolProperty(propertyId);
+    std::cout << "Laser is " << (value ? "on" : "off") << std::endl;
     // Get the sensor list from device.
     std::shared_ptr<ob::SensorList> sensorList = device->getSensorList();
     // Create a config for pipeline.
@@ -963,6 +973,7 @@ void streamingThreadFunction() {
             cam_config->enableVideoStream(sensorType, 1280, 720, OB_FPS_ANY, OB_FORMAT_ANY);
         }
     }
+  
     pipe.start(cam_config);
 
     // Get camera configuration safely
