@@ -49,6 +49,81 @@ struct NetworkDataProtocol {
       : command(cmd), data(d), length(d.size()) {}
 };
 
+// ZMQ 订阅线程：接收 zmq_sender.py 发送的 JPEG 帧，解码为 cv::Mat
+void zmq_subscriber_thread() {
+    zmq_sub_running = true;
+    std::cout << "[ZMQ Sub] Connecting to " << zmq_sub_address << std::endl;
+
+    try {
+        // 初始化 ZMQ 订阅端（SUB 类型）
+        zmq_sub_context = std::make_unique<zmq::context_t>(1);
+        zmq_sub_socket = std::make_unique<zmq::socket_t>(*zmq_sub_context, ZMQ_SUB);
+        zmq_sub_socket->connect(zmq_sub_address);
+        // 订阅所有主题（zmq_sender.py 没有指定主题，所以订阅空字符串）
+        zmq_sub_socket->setsockopt(ZMQ_SUBSCRIBE, "", 0);
+
+        // 设置接收超时（避免阻塞）
+        int timeout_ms = 100;
+        zmq_sub_socket->setsockopt(ZMQ_RCVTIMEO, &timeout_ms, sizeof(timeout_ms));
+
+        while (zmq_sub_running.load() && !stop_requested.load()) {
+            try {
+                // 接收 ZMQ 数据（JPEG 字节流）
+                zmq::message_t msg;
+                if (zmq_sub_socket->recv(&msg, zmq::recv_flags::none)) {
+                    // 将字节流转换为 cv::Mat
+                    std::vector<uint8_t> jpeg_data(msg.data<uint8_t>(), msg.data<uint8_t>() + msg.size());
+                    cv::Mat jpeg_mat = cv::imdecode(jpeg_data, cv::IMREAD_COLOR);
+
+                    if (!jpeg_mat.empty()) {
+                        // 加锁更新最新帧（线程安全）
+                        std::lock_guard<std::mutex> lock(zmq_frame_mutex);
+                        latest_zmq_frame = jpeg_mat.clone(); // 克隆避免数据竞争
+                    } else {
+                        std::cerr << "[ZMQ Sub] Failed to decode JPEG frame" << std::endl;
+                    }
+                }
+            } catch (const zmq::error_t& e) {
+                // 超时属于正常情况，不报错
+                if (e.num() != EAGAIN) {
+                    std::cerr << "[ZMQ Sub] Receive error: " << e.what() << std::endl;
+                }
+            }
+        }
+    } catch (const zmq::error_t& e) {
+        std::cerr << "[ZMQ Sub] Initialization failed: " << e.what() << std::endl;
+    }
+
+    // 清理 ZMQ 订阅资源
+    if (zmq_sub_socket) {
+        zmq_sub_socket->disconnect(zmq_sub_address);
+        zmq_sub_socket->close();
+    }
+    if (zmq_sub_context) {
+        zmq_sub_context->close();
+    }
+    zmq_sub_running = false;
+    std::cout << "[ZMQ Sub] Thread stopped" << std::endl;
+}
+
+// 启动 ZMQ 订阅线程
+void start_zmq_subscriber(const std::string& addr) {
+    zmq_sub_address = addr;
+    if (!zmq_sub_thread || !zmq_sub_thread->joinable()) {
+        zmq_sub_thread = std::make_unique<std::thread>(zmq_subscriber_thread);
+        std::cout << "[ZMQ Sub] Started, subscribing to: " << addr << std::endl;
+    }
+}
+
+// 停止 ZMQ 订阅线程
+void stop_zmq_subscriber() {
+    zmq_sub_running = false;
+    if (zmq_sub_thread && zmq_sub_thread->joinable()) {
+        zmq_sub_thread->join();
+        zmq_sub_thread = nullptr;
+    }
+}
+
 // Deserialization functions
 class CameraRequestDeserializer {
 public:
@@ -713,9 +788,9 @@ void handleOpenCamera(const std::vector<uint8_t> &data) {
               << ", IP: " << cameraConfig.ip << ", Port: " << cameraConfig.port
               << ", type: " << cameraConfig.camera << std::endl;
     // Do nothing if the type is not "Orbbec"
-    if (cameraConfig.camera != "Orbbec") {
+    if (cameraConfig.camera != "ZMQ") {
       std::cout << "Unsupported camera type: " << cameraConfig.camera
-                << ". Only 'Orbbec' is supported." << std::endl;
+                << ". Only 'ZMQ' is supported." << std::endl;
       return;
     }
 

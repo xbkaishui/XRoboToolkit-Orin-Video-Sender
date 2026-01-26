@@ -19,7 +19,7 @@ endif()
 add_subdirectory(utils)
 
 # set orbbec sdk dir
-set(OrbbecSDK_DIR /opt/OrbbecSDK_v2.5.5/lib)
+set(OrbbecSDK_DIR /opt/OrbbecSDK_v2.6.3/lib)
 find_package(OrbbecSDK REQUIRED)
 
 

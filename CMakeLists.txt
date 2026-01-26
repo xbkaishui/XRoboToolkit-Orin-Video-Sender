@@ -11,11 +11,18 @@ set(CMAKE_CXX_FLAGS_DEBUG "${CMAKE_CXX_FLAGS_DEBUG} -DDEBUG -g3 -O0")
 
 # Source files
 set(SRCS
-    main_orbbec_tcp.cpp
+    # main_orbbec_tcp.cpp
+    main_mujoco_zmq.cpp
 )
 
+
+set(CMAKE_CXX_STANDARD 14)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+set(CMAKE_CXX_EXTENSIONS OFF)
+
+
 # set(SRCS
-    # main_zed_tcp.cpp
+#     main_zed_tcp.cpp
 # )
 
 
@@ -23,7 +30,7 @@ set(SRCS
 # add_subdirectory(utils)
 
 # set orbbec sdk dir
-set(OrbbecSDK_DIR /opt/OrbbecSDK_v2.5.5/lib)
+set(OrbbecSDK_DIR /opt/OrbbecSDK_v2.6.3/lib)
 find_package(OrbbecSDK REQUIRED)
 
 # Include directories
@@ -114,6 +121,40 @@ endif()
 
 # link orbbec sdk
 target_link_libraries(${PROJECT_NAME} ob::OrbbecSDK)
+
+# Optional: build main_mujoco_zmq as a separate executable so you can
+# compile/run it independently with `cmake --build . --target main_mujoco_zmq`.
+if(EXISTS ${CMAKE_SOURCE_DIR}/main_mujoco_zmq.cpp)
+    add_executable(main_mujoco_zmq ${CMAKE_SOURCE_DIR}/main_mujoco_zmq.cpp)
+
+    # Link the same libraries used for the main project.
+    target_link_libraries(main_mujoco_zmq
+        ${FFMPEG_LIBRARIES}
+    )
+
+    target_link_libraries(main_mujoco_zmq
+        sl_zed
+        cuda
+        cudart
+        ${OpenCV_LIBS}
+        ssl
+        crypto
+        pthread
+        stdc++
+    )
+
+    target_link_libraries(main_mujoco_zmq
+        ${GSTREAMER_LIBRARIES}
+    )
+
+    if(ZMQ_FOUND)
+        target_link_libraries(main_mujoco_zmq
+            ${ZMQ_LIBRARIES}
+        )
+    endif()
+
+    target_link_libraries(main_mujoco_zmq ob::OrbbecSDK)
+endif()
 
 
 # Install target
