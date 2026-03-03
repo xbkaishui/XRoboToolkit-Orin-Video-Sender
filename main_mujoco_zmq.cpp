@@ -224,6 +224,26 @@ std::unique_ptr<zmq::context_t> zmq_context;
 std::unique_ptr<zmq::socket_t> zmq_sub_socket;
 std::mutex zmq_mutex;
 
+void send_image_via_zmq(zmq::socket_t &zmq_pub, const cv::Mat &image, const std::string &topic="camera_test") {
+  if (image.empty()) return;
+
+  // 1. 编码成 JPEG
+  std::vector<uchar> buf;
+  std::vector<int> params = {cv::IMWRITE_JPEG_QUALITY, 80}; // 可以调节压缩质量
+  if (!cv::imencode(".jpg", image, buf, params)) {
+      std::cerr << "Failed to encode image to JPEG" << std::endl;
+      return;
+  }
+
+  // 2. 发送 topic
+  zmq::message_t topic_msg(topic.data(), topic.size());
+  zmq_pub.send(topic_msg, zmq::send_flags::sndmore);
+
+  // 3. 发送图片数据
+  zmq::message_t image_msg(buf.data(), buf.size());
+  zmq_pub.send(image_msg, zmq::send_flags::none);
+}
+
 // 初始化 ZMQ 订阅者
 bool init_zmq_subscriber() {
   try {
@@ -1113,15 +1133,35 @@ void streamingThreadFunction() {
                   << "ms] Received image from ZMQ, receive_end: " << receive_end_ms << "ms, processing time: " 
                   << receive_duration << "ms" << std::endl;
       }
+      // 计算1s内的平均帧率
+      // INSERT_YOUR_CODE
+      static int frames_count = 0;
+      static auto last_fps_time = std::chrono::high_resolution_clock::now();
+      static double fps = 0.0;
+
+      frames_count++;
+      auto now = std::chrono::high_resolution_clock::now();
+      auto elapsed_ms = std::chrono::duration_cast<std::chrono::milliseconds>(now - last_fps_time).count();
+      if (elapsed_ms >= 1000) {
+        fps = frames_count * 1000.0 / elapsed_ms;
+        std::cout << "[FPS] Current average: " << fps << " frames/sec (" << frames_count << " frames in " << elapsed_ms << " ms)" << std::endl;
+        frames_count = 0;
+        last_fps_time = now;
+      }
       
       if (!cv_image.empty()) {
         // 检查图片尺寸是否与配置一致，不一致则调整
         cv::Mat resized_image;
+        auto resize_start = std::chrono::high_resolution_clock::now();
         if (cv_image.cols != config.width || cv_image.rows != config.height) {
           cv::resize(cv_image, resized_image, cv::Size(config.width, config.height));
         } else {
           resized_image = cv_image;
         }
+        auto resize_end = std::chrono::high_resolution_clock::now();
+        auto resize_duration = std::chrono::duration_cast<std::chrono::milliseconds>(resize_end - resize_start).count();
+        std::cout << "[" << std::chrono::system_clock::now().time_since_epoch().count() / 1000000 
+                  << "ms] Resized image, resize_duration: " << resize_duration << "ms" << std::endl;
 
         if (encoding_enabled.load()) {
           // 创建 GStreamer buffer
@@ -1131,8 +1171,13 @@ void streamingThreadFunction() {
           gst_buffer_map(buffer, &map, GST_MAP_WRITE);
           
           // 复制图片数据到 buffer
+          auto copy_start = std::chrono::high_resolution_clock::now();
           memcpy(map.data, resized_image.data,
                  resized_image.total() * resized_image.elemSize());
+          auto copy_end = std::chrono::high_resolution_clock::now();
+          auto copy_duration = std::chrono::duration_cast<std::chrono::milliseconds>(copy_end - copy_start).count();
+          std::cout << "[" << std::chrono::system_clock::now().time_since_epoch().count() / 1000000 
+                    << "ms] Copied image data to buffer, copy_duration: " << copy_duration << "ms" << std::endl;
           gst_buffer_unmap(buffer, &map);
 
           // 设置时间戳
